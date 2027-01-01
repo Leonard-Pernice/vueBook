@@ -1,12 +1,16 @@
 <template>
-    <!-- Wrap in Suspense for loading SyncFusion and Loading Data! -->
+    <!-- Wrap in Suspense for loading Data! -->
     <div class="text-white border-white m-2 border-y-2 justify-center flex">
         <RouterLink to="/account">Back to Account</RouterLink>
     </div>
     <div class="text-white">
-        <div id="story dropdown" v-if="navigationStore.storyDropDown.stories.showStoryDropdown">
+        <div>
             Something
-            <DropDown :stories="navigationStore.storyDropDown.stories"></DropDown>
+            <DropDown
+                v-model="selectedStory"
+                :options="stories"
+                placeholder="Select a story..."
+            ></DropDown>
         </div>
         <div>
             --- Button (conditional -> No Story exists yet): Create new Story ---
@@ -47,13 +51,7 @@
         </div>
     </div>
     <div class="mx-2">
-        <div class="control-section">
-            <div class="sample-container">
-                <div class="default-section">               
-                    <ejs-richtexteditor id="default" ref="rteInstance" v-bind:value="value" ></ejs-richtexteditor>
-                </div>
-            </div>
-        </div>
+        <RichTextEditor v-model="value"></RichTextEditor>
     </div>
     <div class="text-white">
         <div>
@@ -66,45 +64,17 @@
     </template>
 
 <script setup>
-import { RichTextEditorComponent as EjsRichtexteditor,Toolbar,Link,Image,HtmlEditor } from "@syncfusion/ej2-vue-richtexteditor"
-import { provide, ref, onBeforeMount } from "vue"
-import { useNavigationStore } from '@/store'
-
+import { onMounted, ref } from 'vue'
+import api from '@/api'
 import DropDown from '@/components/DropDown.vue'
-import axios from "axios"
+import RichTextEditor from '@/components/RichTextEditor.vue'
 
-const navigationStore = useNavigationStore()
+const stories = ref([])
+const selectedStory = ref(null)
+const value = ref('<p>Some Text.</p>')
 
-onBeforeMount(() => {
-    navigationStore.hideTopNav()
-    navigationStore.hideResBars()
-    navigationStore.storyDropDown = {
-        'stories': {
-            'd': ['test', 'Something something'],
-            'placeholder': 'Select a story...',
-            'showStoryDropdown': true
-        }
-    }
+onMounted(async () => {
+  const { data: books } = await api.get('books/')
+  stories.value = books.filter((book) => book.is_owner).map((book) => book.title)
 })
-
-const rteInstance = ref(null)
-const value = ref("<p>Some Text.</p>")
-const richtexteditor =  [Toolbar, Link, Image, HtmlEditor]
-provide('richtexteditor', richtexteditor)
-
-async function loadStoryList () {
-    axios.get()
-}
-
 </script>
-
-<style>
-@import "../../../node_modules/@syncfusion/ej2-base/styles/material.css";
-@import "../../../node_modules/@syncfusion/ej2-inputs/styles/material.css";
-@import "../../../node_modules/@syncfusion/ej2-lists/styles/material.css";
-@import "../../../node_modules/@syncfusion/ej2-popups/styles/material.css";
-@import "../../../node_modules/@syncfusion/ej2-buttons/styles/material.css";
-@import "../../../node_modules/@syncfusion/ej2-navigations/styles/material.css";
-@import "../../../node_modules/@syncfusion/ej2-splitbuttons/styles/material.css";
-@import "../../../node_modules/@syncfusion/ej2-vue-richtexteditor/styles/material.css";
-</style>

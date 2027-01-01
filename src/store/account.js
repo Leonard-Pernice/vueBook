@@ -1,31 +1,30 @@
 import { defineStore } from 'pinia'
+import api from '@/api'
+
+let firstCheck
 
 export const useAccountStore = defineStore('account', {
-  state: () => ({
-    token: '',
-    isAuthenticated: false,
-    isLoading: false,
-    loadedFile: {}
-  }),
-  actions: {
-    checkToken () {
-      if (localStorage.getItem('token')) {
-        this.token = localStorage.getItem('token')
-        this.isAuthenticated = true
-      } else {
-        this.token = ''
-        this.isAuthenticated = false
-      }
-    },
-    setToken (token) {
-      this.token = token
-      this.isAuthenticated = true
-    },
-    removeToken () {
-      this.token = null
-      this.isAuthenticated = false
-    }
-  },
+  state: () => ({ user: null }),
   getters: {
+    isAuthenticated: (state) => state.user !== null
+  },
+  actions: {
+    /** Ask the server once who is logged in. This also fetches the CSRF cookie. */
+    ready() {
+      firstCheck ??= api.get('auth/me/').then(({ data }) => { this.user = data.user }).catch(() => { firstCheck = null })
+      return firstCheck
+    },
+    async login(email, password) {
+      await this.ready()
+      this.user = (await api.post('auth/login/', { email, password })).data
+    },
+    async signUp(email, password) {
+      await this.ready()
+      this.user = (await api.post('auth/signup/', { email, password })).data
+    },
+    async logout() {
+      await api.post('auth/logout/')
+      this.user = null
+    }
   }
 })

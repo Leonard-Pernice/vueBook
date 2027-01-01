@@ -1,0 +1,42 @@
+{
+  "name": "Book",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {},
+    "ghcr.io/devcontainers/features/node:1": { "version": "lts" },
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  },
+  "runArgs": ["--network=comfy-net"],
+  "remoteUser": "vscode",
+  "mounts": [
+    "source=claude-config-${devcontainerId},target=/home/vscode/.claude,type=volume",
+    "source=gh-config-${devcontainerId},target=/home/vscode/.config/gh,type=volume"
+  ],
+  "containerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+  },
+  "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.claude /home/vscode/.config && npm install && cp -n book_django/.env.example book_django/.env; python3 -m venv .venv && .venv/bin/pip install -r book_django/requirements.txt -r book_django/requirements-notebooks.txt && .venv/bin/python book_django/manage.py migrate",
+  "forwardPorts": [8000, 5173, 4173],
+  "portsAttributes": {
+    "8000": { "label": "Django" },
+    "5173": { "label": "Vite dev" },
+    "4173": { "label": "Vite preview" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "notify" },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
+      },
+      "extensions": [
+        "anthropic.claude-code",
+        "ms-python.python",
+        "ms-toolsai.jupyter",
+        "dbaeumer.vscode-eslint",
+        "GitHub.vscode-pull-request-github",
+        "Vue.volar"
+      ]
+    }
+  }
+}

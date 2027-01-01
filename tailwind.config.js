@@ -1,10 +1,8 @@
-/* eslint-env node */
 /** @type {import('tailwindcss').Config} */
 
-// const plugin = require('tailwindcss/plugin')
 import plugin from 'tailwindcss/plugin'
 
-module.exports = {
+export default {
   content: ['./public/**/*.html', './src/**/*.{vue,js,ts,jsx,tsx}'],
   theme: {
     extend: {
