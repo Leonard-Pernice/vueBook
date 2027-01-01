@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/book_django/chapters/**)",
+      "Read(/book_django/json_chapters/**)",
+      "Read(/book_django/db.sqlite3*)"
+    ]
+  }
+}

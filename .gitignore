@@ -91,3 +91,6 @@ cache/
 # Uploaded media and raw chapters
 book_django/media/
 book_django/chapters/
+
+# Made by scramble.py
+book_django/scrambled/

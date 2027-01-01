@@ -32,11 +32,17 @@ def stat_points(level):
     return math.floor(level + math.floor(level / 10) ** math.log(level * 2) + 0.5)
 
 
+def skill_points(level):
+    """Skill points gained on reaching a level."""
+    return 1 if level == 1 else 0
+
+
 def level_up_text(old_level, new_level):
     gained = range(old_level + 1, new_level + 1)
     lines = [f'+{sum(stat_points(level) for level in gained)} Stat Points']
-    if 1 in gained:
-        lines.append('+1 Skill Point')
+    points = sum(skill_points(level) for level in gained)
+    if points:
+        lines.append(f'+{points} Skill Point' + ('s' if points > 1 else ''))
     if 10 in gained:
         lines.append('Paragon System Unlocked!')
     paragon = sum(level >= 10 for level in gained)

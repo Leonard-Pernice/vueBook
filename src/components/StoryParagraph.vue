@@ -9,9 +9,10 @@ import ItemMsg from '@/components/ItemMsg.vue'
 import KillMsg from '@/components/KillMsg.vue'
 import LevelUp from '@/components/LevelUp.vue'
 import QuestMsg from '@/components/QuestMsg.vue'
+import SkillChoice from '@/components/SkillChoice.vue'
 
 // Every other kind changes the situation without showing anything.
-const CARDS = { monster: KillMsg, levelup: LevelUp, achievement: AchievementMsg, quest: QuestMsg, item: ItemMsg }
+const CARDS = { monster: KillMsg, levelup: LevelUp, achievement: AchievementMsg, quest: QuestMsg, item: ItemMsg, skill_choice: SkillChoice }
 
 const props = defineProps({
   p: { type: Object, required: true },

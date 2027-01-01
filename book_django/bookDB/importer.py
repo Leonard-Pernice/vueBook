@@ -3,7 +3,8 @@ Turns an imported chapter file into paragraphs and state changes.
 
 A file looks like {"content": [[{"class": "statUnlocked", ...}, "text"], ...]} and may name
 the chapter's main player with {"player": "Kale"}. That player is meant whenever an entry
-does not say who it is about.
+does not say who it is about. Without it, every fourth chapter is Anna's, if she exists, and the
+others belong to the first player.
 """
 import math
 import re
@@ -159,10 +160,10 @@ class Story:
 
     # --- Building blocks ---
 
-    def add_paragraph(self, kind, content='', exp=None):
+    def add_paragraph(self, kind, content='', exp=None, details=None):
         self.paragraph = Paragraph(
             chapter=self.chapter, position=len(self.paragraphs) + 1, kind=kind, text=content,
-            exp=None if exp is None else round(Decimal(exp), 4))
+            exp=None if exp is None else round(Decimal(exp), 4), details=details)
         self.paragraphs.append(self.paragraph)
 
     def change(self, kind, subject, **values):
@@ -201,6 +202,8 @@ class Story:
             return self.find('players', name.lower(), f'Player "{name}"').subject
         if not self.latest['players']:
             raise ImportProblem('There is no player yet. Add a playerInitialization entry first.')
+        if self.chapter.number % 4 == 0 and 'anna' in self.latest['players']:
+            return self.latest['players']['anna'].subject
         return min((state.subject for state in self.latest['players'].values()), key=lambda player: player.pk)
 
     def character(self, name):
@@ -231,10 +234,13 @@ class Story:
         name = text(options, 'name')
         character = self.character(text(options, 'characterName'))
         self.add_paragraph(Kind.PLAYER)
+        level = split_level(integer(options, 'level') + number(options, 'exp'))
+        known = self.latest['players'].get(name.lower())
+        points = known.skill_points if known else sum(map(formulas.skill_points, range(1, level['level'] + 1)))
         player = self.define('players', name.lower(), Player, {'book': self.book, 'name': name}, character=character)
         self.change(
             'players', player, type=text(options, 'typ') or 'Character', job=text(options, 'job'),
-            title=text(options, 'title'), **split_level(integer(options, 'level') + number(options, 'exp')))
+            title=text(options, 'title'), skill_points=integer(options, 'skillPoints', points), **level)
 
     def add_stat(self, options):
         player, name = self.player(text(options, 'player')), text(options, 'name')
@@ -349,7 +355,23 @@ class Story:
                 if state.subject.player_id == player.pk:
                     full = state.subject.ideal == Stat.Ideal.MAX
                     self.change('stats', state.subject, bar=max(math.floor(state.total), 0) if full else 0)
-        self.change('players', player, **after)
+        gained = sum(map(formulas.skill_points, range(before.level + 1, after['level'] + 1)))
+        self.change('players', player, skill_points=before.skill_points + gained, **after)
+
+    def choose_skill(self, options):
+        """Spend a skill point on one of several skills. A skillUnlocked entry then describes the chosen one."""
+        player, chosen = self.player(text(options, 'player', 'character')), text(options, 'chosen')
+        choices = []
+        while name := text(options, f'choice_{len(choices) + 1}'):
+            choices.append({'name': name, 'description': text(options, f'choice_text_{len(choices) + 1}')})
+        picked = next((option['name'] for option in choices if option['name'].lower() == chosen.lower()), None)
+        if picked is None:
+            raise ImportProblem(f'The chosen skill "{chosen}" is not one of the choices.')
+        points = self.latest['players'][player.name.lower()].skill_points
+        if points < 1:
+            raise ImportProblem(f'{player.name} has no skill point to spend.')
+        self.add_paragraph(Kind.SKILL_CHOICE, details={'options': choices, 'chosen': picked})
+        self.change('players', player, skill_points=points - 1)
 
     def use_skill(self, options):
         player, name = self.player(text(options, 'character')), text(options, 'skill')
@@ -397,6 +419,7 @@ class Story:
         'relationshipInitialization': add_relationship,
         'currencyInitialization': add_currency,
         'killmsg': reward_exp,
+        'skillChoice': choose_skill,
         'apUsed': use_skill,
         'mpUsed': use_skill,
         'stUsed': use_skill,

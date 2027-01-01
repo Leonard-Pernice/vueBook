@@ -91,9 +91,14 @@ class ChapterView(APIView):
         return Response({**self.details(chapter), **chapter_contents(chapter)})
 
     def put(self, request, book_id, number):
-        """Import a chapter, replacing it if it exists. Either all of it is stored or nothing."""
+        """
+        Import a chapter, replacing it if it exists. Either all of it is stored or nothing.
+        With the header "If-None-Match: *" an existing chapter is left alone.
+        """
         book = get_object_or_404(Book, pk=book_id)
         self.check_object_permissions(request, book)
+        if request.headers.get('If-None-Match') == '*' and book.chapters.filter(number=number).exists():
+            raise ValidationError(f'Chapter {number} already exists in this book.')
         serializer = ImportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         source = dict(serializer.validated_data)

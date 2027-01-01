@@ -1,0 +1,20 @@
+// For a private copy of the project that holds the real chapters. Claude Code is left out on purpose.
+{
+  "name": "Book (private, without Claude)",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {},
+    "ghcr.io/devcontainers/features/node:1": { "version": "lts" }
+  },
+  "remoteUser": "vscode",
+  "postCreateCommand": "npm install && cp -n book_django/.env.example book_django/.env; python3 -m venv .venv && .venv/bin/pip install -r book_django/requirements.txt -r book_django/requirements-notebooks.txt && .venv/bin/python book_django/manage.py migrate",
+  "forwardPorts": [8000, 5173],
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python"
+      },
+      "extensions": ["-anthropic.claude-code", "ms-python.python", "ms-toolsai.jupyter"]
+    }
+  }
+}

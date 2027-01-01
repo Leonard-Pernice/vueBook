@@ -1,9 +1,17 @@
+import inspect
+import json
+import re
+import tempfile
+from pathlib import Path
+
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
-from . import formulas
-from .models import Book, Chapter, Character, Paragraph, Player, Skill, Stat, StatState, User
+import scramble
+
+from . import formulas, importer
+from .models import Book, Chapter, Character, Item, Paragraph, Player, Skill, Stat, StatState, User
 
 
 def entry(kind, paragraph='', **options):
@@ -198,6 +206,15 @@ class ImportTests(ApiTestCase):
         self.assertEqual(self.client.delete(self.url(1)).status_code, 204)
         self.assertEqual(Character.objects.count(), 0)
 
+    def test_a_new_chapter_does_not_replace_an_existing_one(self):
+        def create(number):
+            return self.client.put(self.url(number), {'content': [[{}, 'New']]}, format='json', headers={'If-None-Match': '*'})
+
+        self.put(1, ['Old'])
+        self.assertEqual(create(1).status_code, 400)
+        self.assertEqual(self.read(1)['paragraphs'][0]['text'], 'Old')
+        self.assertEqual(create(2).status_code, 200)
+
     def test_invalid_files_are_refused(self):
         for content in ([], 'text', [[1, 2]], [['a']]):
             self.put(1, content, expected=400)
@@ -236,6 +253,27 @@ class ImportTests(ApiTestCase):
         self.assertEqual(self.read(1)['main_player'], Player.objects.get(name='Kale').pk)
         self.assertEqual(self.read(2)['main_player'], Player.objects.get(name='Anna').pk)
         self.assertEqual(self.stat(2, 'Anna', 'Vitality')['bar'], 90)
+
+    def test_every_fourth_chapter_is_annas(self):
+        self.put(1, INTRODUCTION + ANNA)
+        self.put(3, ['Text'])
+        self.put(4, ['Text'])
+        self.put(8, ['Text'], player='Kale')
+        names = [Player.objects.get(pk=self.read(number)['main_player']).name for number in (3, 4, 8)]
+        self.assertEqual(names, ['Kale', 'Anna', 'Kale'])
+
+    def test_choosing_a_skill(self):
+        choice = entry('skillChoice', player='Kale', choice_1='Stab', choice_text_1='Piercing', choice_2='Slash', chosen='stab')
+        self.assertIn('no skill point', str(self.put(1, INTRODUCTION + [choice], expected=400)))
+        self.put(1, INTRODUCTION + [KILL])
+        self.assertEqual(self.final(1, 'players')[None, 'Kale']['skill_points'], 1)
+        self.put(2, [choice])
+        self.assertEqual(self.final(2, 'players')[None, 'Kale']['skill_points'], 0)
+        self.assertEqual(self.read(2)['paragraphs'][0]['details'], {
+            'options': [{'name': 'Stab', 'description': 'Piercing'}, {'name': 'Slash', 'description': ''}], 'chosen': 'Stab'})
+        self.put(3, [choice], expected=400)
+        wrong = entry('skillChoice', choice_1='Stab', chosen='Bite')
+        self.assertIn('not one of the choices', str(self.put(2, [wrong], expected=400)))
 
     def test_spending_stat_points(self):
         self.put(1, INTRODUCTION + [entry('statSpent', vit='2', Momentum='1')])
@@ -292,3 +330,65 @@ class FormulaTests(SimpleTestCase):
     def test_level_up_text(self):
         self.assertEqual(formulas.level_up_text(0, 1), '+1 Stat Points\n+1 Skill Point')
         self.assertIn('+1 Paragon Point', formulas.level_up_text(9, 10))
+
+
+class ScrambleTests(ApiTestCase):
+    SECRET = (
+        '<!DOCTYPE html>\n<title>Hidden title</title><!-- hidden note -->\n'
+        '<p class="characterInitialization" name="Johnny" lastname="Brasset" age="17"></p>\r\n'
+        '<p class="playerInitialization" name="Kale" characterName="JohnnyBrasset" level="1"></p>'
+        '<p class="statUnlocked" name="Vitality" base="50" bar="50"></p>'
+        '<p class="questUnlocked" name="Hidden quest" description="Find > hidden things" tier="1"></p>'
+        '<p>Plain hidden words</p>'
+        '<p style="color: red">He s&auml;id &#72;ello &amp; <i>vanished</i>, caf\u00e9 &hidden \u0442\u0430\u0439\u043d\u0430 3 < five.'
+        '<p class="killmsg" type="quest" quest="Hidden Quest" tier="1" content="He said "hidden words" twice">Done</p>'
+        '<secret hidden="words">Unclosed "hidden')
+    WORDS = ('hidden', 'johnny', 'brasset', 'title', 'note', 'find', 'things', 'plain', 'words', 'vanished', 'ello',
+             'caf', 'said', 'twice', 'five', 'done', 'unclosed', 'secret', '\u0442', '&#72;')
+
+    def scramble(self, name, source, *arguments):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / name
+            path.write_bytes(source.encode())
+            scramble.main([str(path), '--output', folder + '/out', *arguments])
+            return next(Path(folder, 'out').iterdir()).read_bytes().decode()
+
+    def assert_hidden(self, result):
+        result = re.sub('</?title>|"title":', '', result).lower()
+        self.assertEqual([word for word in self.WORDS if word in result], [])
+
+    def test_html(self):
+        result = self.scramble('Chapter 1.html', self.SECRET)
+        self.assert_hidden(result)
+        self.assertEqual(len(result) - len('&#120;'), len(self.SECRET) - len('&#72;'))
+        for kept in ('class="killmsg"', 'age="17"></p>\r\n', '&auml;', '&amp; <i>', '\u00e9 &', ' 3 < ', 'name="Vitality"'):
+            self.assertIn(kept, result)
+        name, lastname, both = re.search(r' name="(\w+)" lastname="(\w+)".*characterName="(\w+)"', result, re.DOTALL).groups()
+        self.assertEqual(both, name + lastname)
+
+    def test_json_still_imports(self):
+        quest = entry('questUnlocked', name='Hidden quest', tier='1', difficulty='1')
+        source = {'player': 'Kale', 'content': INTRODUCTION + [quest, 'Plain words', entry('killmsg', 'Done', type='quest', quest='hidden Quest'), 'Twice']}
+        result = json.loads(self.scramble('Chapter 1 Hidden.json', json.dumps(source)))
+        self.assert_hidden(json.dumps(result))
+        self.put(1, result['content'], player=result['player'])
+        shortened = json.loads(self.scramble('1.json', json.dumps(source), '--entries', '11-11'))['content']
+        self.assertEqual((len(shortened), shortened[9], shortened[11]), (12, '', ''))
+        self.put(1, shortened)
+
+    def test_shortened_html_keeps_entry_numbers(self):
+        result = self.scramble('1.html', self.SECRET, '--entries', '6-6')
+        self.assert_hidden(result)
+        paragraphs = scramble.PARAGRAPH.findall(result)
+        self.assertEqual(len(paragraphs), 7)
+        self.assertIn('questUnlocked', paragraphs[3][0])
+        self.assertEqual((paragraphs[4], paragraphs[6]), (('', ''), ('', '')))
+        self.assertIn('<i>', paragraphs[5][1])
+
+    def test_it_knows_everything_the_importer_understands(self):
+        source = inspect.getsource(importer)
+        used = {name.lower() for names in re.findall(r"options, ('\w+'(?:, '\w+')*)", source) for name in re.findall(r'\w+', names)}
+        self.assertLessEqual(used | set(importer.STAT_NAMES) | set(importer.COST_STATS), scramble.ATTRIBUTES)
+        self.assertEqual({name.lower() for name in importer.Story.HANDLERS} - scramble.EVENTS, set())
+        values = [*importer.STAT_NAMES.values(), *Item.Slot.values, *Item.Rarity.values, *Stat.Ideal.values]
+        self.assertEqual({value.lower() for value in values} - scramble.VALUES, set())

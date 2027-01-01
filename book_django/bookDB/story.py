@@ -68,7 +68,7 @@ def chapter_contents(chapter):
 
     return {
         'main_player': chapter.main_player_id,
-        'paragraphs': [_plain(p, ['position', 'kind', 'text', 'exp']) for p in chapter.paragraphs.all()],
+        'paragraphs': [_plain(p, ['position', 'kind', 'text', 'exp', 'details']) for p in chapter.paragraphs.all()],
         'initial': initial,
         'events': events,
     }

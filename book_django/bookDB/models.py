@@ -90,6 +90,7 @@ class Paragraph(models.Model):
         STAT = 'stat'
         SKILL = 'skill'
         SKILL_USED = 'skill_used'
+        SKILL_CHOICE = 'skill_choice'
         RELATIONSHIP = 'relationship'
         CURRENCY = 'currency'
 
@@ -98,6 +99,7 @@ class Paragraph(models.Model):
     kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.TEXT)
     text = models.TextField(blank=True)
     exp = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True, help_text='1 is one full level.')
+    details = models.JSONField(null=True, blank=True, help_text='For a skill choice: the options and the chosen one.')
 
     class Meta:
         ordering = ['chapter', 'position']
@@ -282,6 +284,8 @@ class PlayerState(State):
     title = models.CharField(max_length=255, blank=True)
     level = models.PositiveIntegerField(default=0)
     exp = models.DecimalField(max_digits=5, decimal_places=4, default=0, validators=[MinValueValidator(0), MaxValueValidator(1)])
+
+    skill_points = models.PositiveIntegerField(default=0, help_text='Not spent yet.')
 
     class Meta(State.Meta):
         constraints = State.Meta.constraints + [

@@ -9,7 +9,7 @@
         </SkillTooltip>
       </div>
     </div>
-    <div class="border-y text-sm text-center">Unspent Skillpoints: {{ accumulatedStatPoints(chapterStore.current.player?.level ?? 0) }}</div>
+    <div class="border-y text-sm text-center">Unspent Skillpoints: {{ chapterStore.current.player?.skill_points ?? 0 }}</div>
   </MenuPanel>
 </template>
 
@@ -18,7 +18,6 @@ import { computed } from 'vue'
 import GlowText from '@/components/GlowText.vue'
 import MenuPanel from '@/components/MenuPanel.vue'
 import SkillTooltip from '@/components/SkillTooltip.vue'
-import { accumulatedStatPoints } from '@/help/story'
 import { useChapterStore } from '@/store/chapter'
 
 const chapterStore = useChapterStore()

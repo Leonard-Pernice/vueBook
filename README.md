@@ -24,7 +24,7 @@ Start both servers, each in its own terminal, and open http://127.0.0.1:5173:
 npm run dev
 ```
 
-Sign up, create a book on the account page and import your chapter files there. For the admin at http://127.0.0.1:8000/admin/, create an account with `manage.py createsuperuser`.
+Sign up, create a book on the account page and import your chapter files there. Chapters without game events can also be written in the browser with "Create a new Chapter". For the admin at http://127.0.0.1:8000/admin/, create an account with `manage.py createsuperuser`.
 
 ## Checks
 
@@ -54,9 +54,20 @@ Everything in the story (a stat, a quest, an item) has one row. Each time it cha
 { "player": "Kale", "content": [[{ "class": "dmgtaken", "dmg": "-20" }, "The claw hits you."]] }
 ```
 
-`player` is optional. It sets the chapter's main player, who is also meant by every event that names nobody. Otherwise that is the first player of the book. `templates.html` has examples of the events.
+`player` is optional. It sets the chapter's main player, who is also meant by every event that names nobody. Without it, every fourth chapter is Anna's (if the book has a player with that name) and the others belong to the first player. `templates.html` has examples of the events.
 
 An import is stored completely or not at all. Importing a chapter again replaces it and recalculates all later ones.
+
+## Debugging chapters without sharing them
+
+Real chapters belong in a private copy of the project, outside the folder that Claude Code works in. The dev container "Book (private, without Claude)" is meant for it. `scramble.py` replaces every word of a chapter and keeps the formatting, so that the result can be shared:
+
+```sh
+cd book_django
+../.venv/bin/python scramble.py "chapters/Chapter 1.html" --entries 120-130
+```
+
+`scramble.py --help` explains the options. Databases of a private copy contain the full text as well, so they must not be shared either.
 
 ## Going live
 
